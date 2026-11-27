@@ -7,7 +7,12 @@ import numpy as np
 import matplotlib.pyplot as plt
 from PIL import Image
 
+# Output configuration
+OUTPUT_DIR = Path(__file__).resolve().parent / "compressed"
+BASE_NAME = "compressed_image"
 
+CODEBOOK_PATH = OUTPUT_DIR / f"{BASE_NAME}_codebook.json"
+BINARY_PATH = OUTPUT_DIR / f"{BASE_NAME}.bin"
 
 def load_image(image_path: str | Path) -> np.ndarray:
     """Read an image from disk and return a grayscale uint8 array of shape (H, W)."""
@@ -614,63 +619,116 @@ def decompress_image(codebook_path, binary_path):
     return image
 
 
-# Image path
-image_path = "samples/sample.png"
 
 
-# 1. Preprocessing
-result = preprocess_image(
-    image_path=image_path,
-    block_size=2
-)
+def main():
+    while True:
+        print("\n========== Vector Quantization ==========")
+        print("1. Compress Image")
+        print("2. Decompress Image")
+        print("3. Exit")
+        print("==========================================")
 
-vectors = result.vectors
-metadata = result.metadata
+        choice = input("Choose an operation: ").strip()
+
+        # Compression
+        if choice == "1":
+            try:
+                image_path = input("Enter image path: ").strip()
+
+                block_size = int(input("Enter block size: "))
+                codebook_size = int(input("Enter codebook size: "))
+
+                print("\nStarting preprocessing...")
+
+                result = preprocess_image(
+                    image_path=image_path,
+                    block_size=block_size
+                )
+
+                vectors = result.vectors
+                metadata = result.metadata
+
+                print("Preprocessing completed!")
+
+                print("\nGenerating codebook...")
+
+                codebook = generate_codebook(
+                    vectors,
+                    codebook_size=codebook_size
+                )
+
+                print("Codebook generated!")
+
+                print("\nCompressing image...")
+
+                compression_result = compress_image(
+                    vectors,
+                    codebook,
+                    metadata,
+                    output_dir=OUTPUT_DIR,
+                    base_name=BASE_NAME
+                )
+
+                print("\nCompression completed!")
+                print("Codebook file:", compression_result["codebook_path"])
+                print("Binary file:", compression_result["binary_path"])
+                print("Bits per index:", compression_result["bits_per_index"])
+                print("Compression Ratio:", compression_result["compression_ratio"])
+
+            except (ValueError, FileNotFoundError, OSError) as error:
+                print("\nCompression failed:", error)
+
+        # Decompression
+        elif choice == "2":
+            try:
+                print("\nDecompressing image...")
+
+                if not CODEBOOK_PATH.is_file():
+                    raise FileNotFoundError(
+                        f"Codebook file not found: {CODEBOOK_PATH}\n"
+                        "Please compress an image first."
+                    )
+
+                if not BINARY_PATH.is_file():
+                    raise FileNotFoundError(
+                        f"Binary file not found: {BINARY_PATH}"
+                    )
+
+                reconstructed_image = decompress_image(
+                    CODEBOOK_PATH,
+                    BINARY_PATH
+                )
+
+                output_path = OUTPUT_DIR / "reconstructed.png"
+
+                reconstructed_image = np.clip(
+                    reconstructed_image,
+                    0,
+                    255
+                ).astype(np.uint8)
+
+                Image.fromarray(reconstructed_image).save(output_path)
+
+                print("\nDecompression completed!")
+                print("Reconstructed image:", output_path)
+
+                plt.imshow(reconstructed_image, cmap="gray")
+                plt.title("Reconstructed Image")
+                plt.axis("off")
+                plt.show()
+
+            except (ValueError, FileNotFoundError, OSError, KeyError) as error:
+                print("\nDecompression failed:", error)
+
+        # Exit
+        elif choice == "3":
+            print("Program terminated.")
+            break
+
+        else:
+            print("Invalid choice. Please choose 1, 2, or 3.")
 
 
-# 2. Generate Codebook
-codebook = generate_codebook(
-    vectors,
-    codebook_size=16
-)
-
-
-# 3. Compression
-compression_result = compress_image(
-    vectors,
-    codebook,
-    metadata,
-    output_dir="compressed",
-    base_name="test_image"
-)
-
-print("Compression completed!")
-print("Codebook:", compression_result["codebook_path"])
-print("Binary:", compression_result["binary_path"])
-print("Bits per index:", compression_result["bits_per_index"])
-print("Compression Ratio:", compression_result["compression_ratio"])
-
-
-# 4. Decompression
-reconstructed_image = decompress_image(
-    compression_result["codebook_path"],
-    compression_result["binary_path"]
-)
-
-print("Decompression completed!")
-
-
-# 5. Display Images
-plt.figure(figsize=(10, 5))
-
-plt.subplot(1, 2, 1)
-plt.imshow(load_image(image_path), cmap="gray")
-plt.title("Original Image")
-plt.axis("off")
-
-plt.subplot(1, 2, 2)
-plt.imshow(reconstructed_image, cmap="gray")
-plt.title("Reconstructed Image")
-plt.axis("off")
-
-plt.show()
+if __name__ == "__main__":
+    main()
